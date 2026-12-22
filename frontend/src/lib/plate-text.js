@@ -4,6 +4,7 @@
 // that instead of "Bar only" (Discord, 2026-11-04).
 import { t } from './i18n-core.ts'
 import { fmtPlate } from './format.ts'
+import { dumbbellLoadHint } from './dumbbells.ts'
 
 // `bar`: the base is a real bar. A plate-loaded machine with a weight of its own is no "50 lb bar".
 export function plateText(L, { unit, base = 0, first = false, bar = true } = {}) {
@@ -13,4 +14,11 @@ export function plateText(L, { unit, base = 0, first = false, bar = true } = {})
   const stack = L.plates.map(w => fmtPlate(w)).join(' + ') || '–'
   if (L.kind !== 'pairs') return t('Load {0}', stack)
   return first && bar && base > 0 ? t('{0} per side on a {1} bar', stack, fmtPlate(base) + ' ' + unit) : t('{0} per side', stack)
+}
+
+export function dumbbellLoadLine(S, cfg, weight, plateInv) {
+  const hint = dumbbellLoadHint(S, cfg, weight, plateInv)
+  if (!hint) return ''
+  const detail = hint.autoPlates ? t('{0} per side', hint.text) : hint.text
+  return hint.bells === 1 ? t('1 dumbbell · {0}', detail) : t('2 dumbbells · {0}', detail)
 }

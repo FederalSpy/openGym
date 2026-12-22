@@ -14,7 +14,7 @@ import { EXIDX, exOr, betterWeight, isAssisted } from '../lib/exercises.ts'
 import { bestsFor, lastRowFor, oddValues } from '../lib/typo-check.js'
 import { usesBar } from '../lib/bar.ts'
 import { loadKindFor, baseWeightFor, inventoryFor, rowLoad, sameLoad, plateDelta, dropGrid } from '../lib/plates.ts'
-import { plateText } from '../lib/plate-text.js'
+import { plateText, dumbbellLoadLine } from '../lib/plate-text.js'
 import { effectiveRoutines, effectiveRoutineIds, dayOverridden, lastEntryFor, bestWeightFor, bestWeightForEntry, freestyleConfig, pickedExerciseConfig, setsDoneActive, setUnitsTotal, supersetUnits, unitOf, setLabel, modeOf, isBw, isPerSide, repStep, EFFORT, effortOf, warmupEffortOn, stepEffort, capEffort, cascadeWeight, liveReramp, insertWarmupRow, barFloor, makeWarmupAt, canBeWarmup, makeWorkAt, removeRowAt, removeLastSet, setSpanAt, copyRowAt, copySpanAt, insertRowAt, pairAdjacent, unpairSuperset, cleanupSg, applyIntensifierPlan, pinnedNoteFor, exNoteFor, setsRepsOf, entryPlan, sessionVolume } from '../lib/history.ts'
 import { cleanNum, fmtNum, fmtPlate, fmtVol, fmtWeight, exerciseNameText, fmtDate, fmtDaysAgo, todayISO, exCount, DAYN, capFirst } from '../lib/format.ts'
 import { speedUnitOf, toSpeed, fromSpeed } from '../lib/speed.js'
@@ -568,7 +568,23 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // is not in the sequence.
   const plateLoading = mode === 'reps' && !editing
   const loadKind = plateLoading ? loadKindFor(S, cfg) : 'none'
+  const dbHintOn = !editing && loadKind === 'none' && ex?.eq === 'dumbbell' && (mode === 'reps' || mode === 'time')
   const base = baseWeightFor(S, entry.id)
+  const dbHintSeq = !dbHintOn ? [] : (() => {
+    const inv = inventoryFor(S)
+    const out = []
+    entry.sets.forEach((s, i) => {
+      let w = s.w
+      if (perSide && isSideSet(s)) {
+        const L = s.sides.L?.w || 0, R = s.sides.R?.w || 0
+        if (L && R && L !== R) return
+        w = L || R
+      }
+      out.push({ key: String(i), text: dumbbellLoadLine(S, cfg, w, inv) })
+      dropsOf(s).forEach((d, di) => out.push({ key: i + ':d' + di, text: dumbbellLoadLine(S, cfg, d.w, inv) }))
+    })
+    return out
+  })()
   const loadSeq = loadKind === 'none' ? [] : (() => {
     const inv = inventoryFor(S)
     const out = []
@@ -595,6 +611,18 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // What to strip and what to add rides along, except in the compact view.
   const loadLine = key => {
     if (!isOn(S, 'plates')) return null   // Settings → Modules: Plates and warm-ups off
+    if (dbHintOn) {
+      const at = dbHintSeq.findIndex(x => x.key === key)
+      const text = at >= 0 ? dbHintSeq[at].text : ''
+      if (!text) return null
+      let p = at - 1
+      while (p >= 0 && !dbHintSeq[p].text) p--
+      if (p >= 0 && dbHintSeq[p].text === text) return null
+      return <div className="plateline">
+        <Icon name="dumbbell" />
+        <span>{text}</span>
+      </div>
+    }
     const at = loadSeq.findIndex(x => x.key === key)
     const L = at >= 0 ? loadSeq[at].load : null
     if (!L) return null

@@ -3,9 +3,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   presetWeights, cleanWeights, dumbbellsOf, singleDumbbellsOf, pairDumbbellsOf,
+  dumbbellLabelsOf, dumbbellLabelFor, withDumbbellLabel, dumbbellLoadHint,
   ownsDumbbells, withDumbbells, withSingleDumbbell, ownedWeightsFor,
   ownedUp, ownedDown, ownedFloor, stepOwned, ownedDeload, ownedAround, withDbLoad,
 } from './dumbbells.ts'
+import { dumbbellLoadLine } from './plate-text.js'
 import { nextPrescription, selectDeloadCandidate } from './progression.ts'
 import { buildPlannedEntry } from './session-start.js'
 import { dropGrid } from './plates.ts'
@@ -243,5 +245,56 @@ describe('single-only (×1) vs pair (×2) dumbbell weights', () => {
     expect(singleDumbbellsOf(S)).toEqual([])
     expect(pairDumbbellsOf(S)).toEqual([2, 4, 6])
     expect(ownedWeightsFor(S, cfg(BENCH))).toEqual([2, 4, 6])
+  })
+})
+
+describe('dumbbell loading notes and hints', () => {
+  const GOBLET = '1760' // dumbbell goblet squat
+
+  it('stores, preserves, and prunes custom labels per weight', () => {
+    let S = { unit: 'kg', dumbbells: withDumbbells({ unit: 'kg' }, [1.4, 2.5, 5], 1) }
+    S = { ...S, dumbbells: withDumbbellLabel(S, 1.4, '  Pesitas de 3 lb  ', 2) }
+    S = { ...S, dumbbells: withDumbbellLabel(S, 5, '1 disco de 2.5 kg por lado', 3) }
+    expect(dumbbellLabelsOf(S)).toEqual({ '1.4': 'Pesitas de 3 lb', '5': '1 disco de 2.5 kg por lado' })
+    expect(dumbbellLabelFor(S, 1.4)).toBe('Pesitas de 3 lb')
+    expect(dumbbellLabelFor(S, 2.5)).toBe('')
+
+    // Adding a weight preserves existing labels; removing prunes them
+    S = { ...S, dumbbells: withDumbbells(S, [1.4, 2.5, 5, 7.5], 4) }
+    expect(dumbbellLabelFor(S, 5)).toBe('1 disco de 2.5 kg por lado')
+    S = { ...S, dumbbells: withDumbbells(S, [1.4, 2.5, 7.5], 5) }
+    expect(dumbbellLabelsOf(S)).toEqual({ '1.4': 'Pesitas de 3 lb' })
+
+    // Blank label clears it
+    S = { ...S, dumbbells: withDumbbellLabel(S, 1.4, '   ', 6) }
+    expect(dumbbellLabelsOf(S)).toEqual({})
+  })
+
+  it('builds workout hint lines for 1-bell and 2-bell lifts, including total mode', () => {
+    const S = {
+      unit: 'kg',
+      dumbbells: {
+        kg: {
+          weights: [1.4, 2.5, 5],
+          singles: [5],
+          labels: { '1.4': 'Pesitas de 3 lb', '5': '1 disco de 2.5 kg por lado' },
+          _ts: 1,
+        },
+      },
+    }
+    expect(dumbbellLoadLine(S, cfg(BENCH), 1.4)).toBe('2 dumbbells · Pesitas de 3 lb')
+    expect(dumbbellLoadLine(S, cfg(ROW), 5)).toBe('1 dumbbell · 1 disco de 2.5 kg por lado')
+    expect(dumbbellLoadLine(S, cfg(GOBLET), 5)).toBe('1 dumbbell · 1 disco de 2.5 kg por lado')
+    // dbLoad: 'total' halves before looking up per-bell label
+    expect(dumbbellLoadLine(S, cfg(BENCH, { dbLoad: 'total' }), 2.8)).toBe('2 dumbbells · Pesitas de 3 lb')
+    // Auto plate fallback when no custom label exists
+    const inv = [{ w: 2.5, n: 1 }, { w: 1.25, n: 2 }]
+    expect(dumbbellLoadHint(S, cfg(BENCH), 2.5, inv)).toEqual({
+      bells: 2,
+      perBell: 2.5,
+      text: '1×1.25 kg',
+      autoPlates: true,
+    })
+    expect(dumbbellLoadLine(S, cfg(BENCH), 2.5, inv)).toBe('2 dumbbells · 1×1.25 kg per side')
   })
 })

@@ -88,7 +88,7 @@ import { setTagOf, setTagName } from './lib/set-tags.js'
 import { StrengthLevelBlock } from './components/StrengthLevel.jsx'
 import { exerciseHistory } from './lib/exercise-history.js'
 import { relativeSeries } from './lib/relative-strength.js'
-import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, isOneArm, isGoblet, dumbbellsOf, singleDumbbellsOf, ownsDumbbells, withDumbbells, withSingleDumbbell, ownsNoDumbbells, withNoDumbbells, presetWeights, cleanWeights, canHaveStack, stackOf, withStack, stackFromStep, stackCountTo, parseWeightList, ownedWeightsFor, stepOwned } from './lib/dumbbells.ts'
+import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, isOneArm, isGoblet, dumbbellsOf, singleDumbbellsOf, dumbbellLabelsOf, ownsDumbbells, withDumbbells, withSingleDumbbell, withDumbbellLabel, ownsNoDumbbells, withNoDumbbells, presetWeights, cleanWeights, canHaveStack, stackOf, withStack, stackFromStep, stackCountTo, parseWeightList, ownedWeightsFor, stepOwned } from './lib/dumbbells.ts'
 import { nextStep } from './lib/weight-step.js'
 import { mergeSlotEdit } from './lib/slot-edit.ts'
 import { policyFor, profileRule, defaultIncrement, weightIncrement, POLICIES_FOR, POLICY_NAME, POLICY_DESC, MAX_BW_SETS, MAX_TRIPLE_SETS, DENSITY_FLOOR, dupReps } from './lib/progression.ts'
@@ -1385,9 +1385,12 @@ function DumbbellInventorySheet({ close }) {
   const [st, unit, switcher] = useListUnit()
   const list = dumbbellsOf(st)
   const singles = new Set(singleDumbbellsOf(st))
+  const labels = dumbbellLabelsOf(st)
+  const [showNotes, setShowNotes] = useState(false)
   const [draft, setDraft] = useState(null)
   const save = ws => update(s => { s.dumbbells = withDumbbells({ unit, dumbbells: s.dumbbells }, ws) })
   const toggleSingle = w => update(s => { s.dumbbells = withSingleDumbbell({ unit, dumbbells: s.dumbbells }, w, !singles.has(w)) })
+  const saveLabel = (w, text) => update(s => { s.dumbbells = withDumbbellLabel({ unit, dumbbells: s.dumbbells }, w, text) })
   const none = ownsNoDumbbells(st)
   const setNone = on => update(s => { s.dumbbells = withNoDumbbells(s, on) })
   const preset = presetWeights(unit)
@@ -1442,6 +1445,23 @@ function DumbbellInventorySheet({ close }) {
           aria-label={t('Weight ({0})', unit)} placeholder={t('Weight ({0})', unit)} onKeyDown={e => { if (e.key === 'Enter') add() }} />
         <Button icon="plus" onClick={add} style={{ flex: '0 0 auto', width: 'auto' }}>{t('Add')}</Button>
       </div>
+      {list.length > 0 && <>
+        <Button variant="ghost" icon="pencil" onClick={() => setShowNotes(v => !v)} style={{ marginBottom: 8 }}>
+          {t('Plate & bell notes')}
+        </Button>
+        {showNotes && <div style={{ marginBottom: 12 }}>
+          <div className="small dim" style={{ marginBottom: 8 }}>
+            {t('Shown under sets during a workout so you know which plates or bells to grab.')}
+          </div>
+          {list.map(w => <div key={'lbl-' + w} className="row" style={{ gap: 8, marginBottom: 6, alignItems: 'center' }}>
+            <span className="small" style={{ minWidth: 64 }}>{fmtPlate(w)} {unit}</span>
+            <input className="input" type="text" maxLength={80}
+              value={labels[String(w)] || ''}
+              placeholder={t('e.g. 1×1.25 kg per side or 3 lb bell')}
+              onChange={e => saveLabel(w, e.target.value)} />
+          </div>)}
+        </div>}
+      </>}
       <WeightListPaste unit={unit} onAdd={ws => save([...list, ...ws])} />
       <Button onClick={() => save(preset)} style={{ marginBottom: 8 }}>
         {t('Fill in {0} to {1} {2}, every {3}', fmtPlate(preset[0]), fmtPlate(preset.at(-1)), unit, fmtPlate(preset[1] - preset[0]))}

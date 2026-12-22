@@ -30,6 +30,7 @@
 >
 > **Changes in this fork:**
 > - **Single-only (`×1`) vs. pair (`×2`) dumbbell weights:** In **Settings → Equipment → Dumbbells**, each weight can now be toggled between **pair (`×2`)** and **single-only (`×1`)** (stored backward-compatibly in `dumbbells[unit].singles`). Two-dumbbell exercises automatically exclude `×1` weights, while one-bell exercises (`one-arm`, `per-side`, `goblet`, `suitcase`, or `cfg.bells === 1`) keep access to every owned weight.
+- **Dumbbell loading notes & bell-count hints:** Each weight can also carry a short plate/bell note (stored backward-compatibly in `dumbbells[unit].labels`, with an automatic greedy plate breakdown fallback). During workouts and focus view, openGym displays `1 dumbbell` / `2 dumbbells` along with the exact plates or bell note under the first set (and whenever the weight changes).
 >
 > **AI transparency:** The modifications, Spanish translations, unit tests, and documentation in this fork were developed with AI coding assistance and reviewed/tested before deployment.
 >

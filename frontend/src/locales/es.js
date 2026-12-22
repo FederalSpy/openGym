@@ -2537,6 +2537,11 @@ export default {
   'Mark {0} as a pair (×2)': 'Marcar {0} como par (×2)',
   'Mark {0} as single only (×1)': 'Marcar {0} como individual (×1)',
   'Tap a weight to switch between pair (×2) and single only (×1). Single-only weights are used only on one-bell lifts (one-arm, per-side, goblet, suitcase).': 'Toca un peso para cambiar entre par (×2) e individual (×1). Los pesos individuales solo se usan en ejercicios de una mancuerna (a un brazo, por lado, goblet, maleta).',
+  '1 dumbbell · {0}': '1 mancuerna · {0}',
+  '2 dumbbells · {0}': '2 mancuernas · {0}',
+  'Plate & bell notes': 'Notas de discos / pesas',
+  'e.g. 1×1.25 kg per side or 3 lb bell': 'ej. 1×1.25 kg por lado o pesita 3 lb',
+  'Shown under sets during a workout so you know which plates or bells to grab.': 'Se muestra bajo las series al entrenar para saber qué discos o pesas usar.',
   // --- sets to failure (v1.4.0) ---
   'F': 'F',
   'Taken to failure': 'Al fallo',

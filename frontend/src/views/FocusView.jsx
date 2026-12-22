@@ -22,7 +22,7 @@ import { speedUnitOf, toSpeed, fromSpeed } from '../lib/speed.js'
 import { effortPickerSheet, exerciseDetailSheet, exerciseHistorySheet, exerciseNoteSheet, menuSheet, barWeightSheet } from '../sheets.jsx'
 import { baseWeightFor, inventoryFor, loadKindFor, rowLoad } from '../lib/plates.ts'
 import { usesBar } from '../lib/bar.ts'
-import { plateText } from '../lib/plate-text.js'
+import { plateText, dumbbellLoadLine } from '../lib/plate-text.js'
 import { ownedWeightsFor, stepOwned } from '../lib/dumbbells.ts'
 import { sessionGymView } from '../lib/gym-inventory.ts'
 import { exView } from '../lib/ex-unit.js'
@@ -123,13 +123,24 @@ function PlanBadge({ entry, mode, unit }) {
 
 function PlateBadge({ S, entry, set }) {
   if (!set || !isOn(S, 'plates')) return null   // Settings → Modules: Plates and warm-ups off
-  if (modeOf({ ...(entry.target || {}), id: entry.id }) !== 'reps') return null
-  const base = baseWeightFor(S, entry.id)
-  const load = rowLoad(loadKindFor(S, { ...(entry.target || {}), id: entry.id }), set.w, base, inventoryFor(S))
-  if (!load) return null
-  // One set at a time here, so the bar it counts with is always named (lib/plate-text.js).
-  const text = plateText(load, { unit: S.unit, base, first: true, bar: usesBar(entry.id) })
-  return <span className="focus-badge plate"><Icon name="plate" />{text}{load.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(load.missing) + ' ' + S.unit)}</span></>}</span>
+  const cfg = { ...(entry.target || {}), id: entry.id }
+  const mode = modeOf(cfg)
+  if (mode !== 'reps' && mode !== 'time') return null
+  const inv = inventoryFor(S)
+  if (mode === 'reps') {
+    const base = baseWeightFor(S, entry.id)
+    const load = rowLoad(loadKindFor(S, cfg), set.w, base, inv)
+    if (load) {
+      // One set at a time here, so the bar it counts with is always named (lib/plate-text.js).
+      const text = plateText(load, { unit: S.unit, base, first: true, bar: usesBar(entry.id) })
+      return <span className="focus-badge plate"><Icon name="plate" />{text}{load.missing > 0 && <> · <span className="short">{t('{0} short', fmtPlate(load.missing) + ' ' + S.unit)}</span></>}</span>
+    }
+  }
+  if (exOr(entry.id)?.eq === 'dumbbell') {
+    const text = dumbbellLoadLine(S, cfg, set.w, inv)
+    if (text) return <span className="focus-badge plate"><Icon name="dumbbell" />{text}</span>
+  }
+  return null
 }
 
 export default function FocusView({

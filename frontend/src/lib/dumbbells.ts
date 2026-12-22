@@ -224,22 +224,63 @@ export const pairDumbbellsOf = (S: DbState): number[] => {
 /** Whether this profile has listed its dumbbells for its unit. */
 export const ownsDumbbells = (S: DbState): boolean => dumbbellsOf(S).length > 0
 
+const weightKey = (w: number): string => String(tidy(w))
+const cleanLabels = (raw: unknown, owned: Set<number>): Record<string, string> => {
+  const out: Record<string, string> = {}
+  if (!isMap(raw)) return out
+  for (const [k, v] of Object.entries(raw)) {
+    const num = Number(k)
+    if (!Number.isFinite(num) || num <= 0) continue
+    const w = tidy(num)
+    if (!owned.has(w) || typeof v !== 'string') continue
+    const text = v.trim().slice(0, 80)
+    if (text) out[weightKey(w)] = text
+  }
+  return out
+}
+
+/** Custom plate/bell notes per owned weight in the current unit. */
+export const dumbbellLabelsOf = (S: DbState): Record<string, string> => {
+  const owned = new Set(dumbbellsOf(S))
+  const raw = (S?.dumbbells?.[unitOf(S)] as { labels?: unknown } | undefined)?.labels
+  return cleanLabels(raw, owned)
+}
+
+/** Custom plate/bell note for a specific weight in the current unit, or ''. */
+export const dumbbellLabelFor = (S: DbState, weight: unknown): string => {
+  const w = cleanWeights([weight])[0]
+  if (!w) return ''
+  return dumbbellLabelsOf(S)[weightKey(w)] || ''
+}
+
 /**
  * S.dumbbells with the profile's unit set to `weights`, stamped. An empty list is "no inventory"
  * again, kept as a stamped entry (like the standard plate set) so it wins a sync too. Kept per
  * unit and never converted: a 20 lb bell is not a 9.07 kg one.
- * Optional `singles` tracks weights available only as one bell (×1); when omitted, any existing
- * singles that are still in `weights` are preserved.
+ * Optional `singles` tracks weights available only as one bell (×1); optional `labels` stores
+ * per-weight loading notes. When omitted, existing values still in `weights` are preserved.
  */
-export function withDumbbells(S: DbState, weights: unknown, now: Millis = Date.now(), singles?: unknown): Record<string, unknown> {
+export function withDumbbells(
+  S: DbState,
+  weights: unknown,
+  now: Millis = Date.now(),
+  singles?: unknown,
+  labels?: unknown,
+): Record<string, unknown> {
   const unit = unitOf(S)
   const clean = cleanWeights(weights)
   const owned = new Set(clean)
-  const rawSingles = singles === undefined
-    ? (S?.dumbbells?.[unit] as { weights?: unknown; singles?: unknown } | undefined)?.singles
-    : singles
+  const cur = S?.dumbbells?.[unit] as { weights?: unknown; singles?: unknown; labels?: unknown } | undefined
+  const rawSingles = singles === undefined ? cur?.singles : singles
   const cleanSingles = cleanWeights(rawSingles).filter(w => owned.has(w))
-  const entry = { weights: clean, ...(cleanSingles.length ? { singles: cleanSingles } : {}), _ts: now }
+  const rawLabels = labels === undefined ? cur?.labels : labels
+  const cleanLbls = cleanLabels(rawLabels, owned)
+  const entry = {
+    weights: clean,
+    ...(cleanSingles.length ? { singles: cleanSingles } : {}),
+    ...(Object.keys(cleanLbls).length ? { labels: cleanLbls } : {}),
+    _ts: now,
+  }
   return { ...(isMap(S?.dumbbells) ? S.dumbbells : {}), [unit]: entry }
 }
 
@@ -254,6 +295,75 @@ export function withSingleDumbbell(S: DbState, weight: unknown, isSingle: boolea
   if (isSingle) singles.add(w)
   else singles.delete(w)
   return withDumbbells(S, owned, now, [...singles])
+}
+
+/**
+ * S.dumbbells with a loading note set (or cleared when blank) for one owned weight, stamped.
+ */
+export function withDumbbellLabel(S: DbState, weight: unknown, label: unknown, now: Millis = Date.now()): Record<string, unknown> {
+  const w = cleanWeights([weight])[0]
+  const owned = dumbbellsOf(S)
+  if (!w || !owned.includes(w)) return withDumbbells(S, owned, now)
+  const labels = { ...dumbbellLabelsOf(S) }
+  const text = typeof label === 'string' ? label.trim().slice(0, 80) : ''
+  if (text) labels[weightKey(w)] = text
+  else delete labels[weightKey(w)]
+  return withDumbbells(S, owned, now, undefined, labels)
+}
+
+/** Groups duplicate plate weights into compact counts, e.g. [2.5, 1.25, 1.25] -> '1×2.5 + 2×1.25 kg'. */
+export function formatPlateCounts(plates: number[], unit: string): string {
+  const counts = new Map<number, number>()
+  for (const p of plates) counts.set(p, (counts.get(p) || 0) + 1)
+  const parts = [...counts.entries()].sort((a, b) => b[0] - a[0]).map(([w, n]) => `${n}×${w}`)
+  return parts.length ? `${parts.join(' + ')} ${unit}` : ''
+}
+
+export interface DumbbellLoadHint {
+  bells: 1 | 2
+  perBell: number
+  text: string
+  autoPlates?: boolean
+}
+
+/**
+ * Loading hint for a dumbbell set row: bell count (1 or 2) plus either the user's custom note for
+ * that per-bell weight or an exact greedy plate breakdown per side from `plateInv`.
+ */
+export function dumbbellLoadHint(
+  S: DbState,
+  cfg: ExerciseCfg | null | undefined,
+  weight: unknown,
+  plateInv?: { w: number; n: number }[],
+): DumbbellLoadHint | null {
+  const bw = cfg?.bodyweight != null ? !!cfg.bodyweight : isBodyweightEq(cfg?.id)
+  if (bw) return null
+  if (exOf(cfg?.id)?.eq !== 'dumbbell') return null
+  const w = Number(weight)
+  if (!(Number.isFinite(w) && w > 0)) return null
+  const bells = bellsIn(cfg)
+  const perBell = dbLoadFor(S, cfg) === 'total' && bells === 2 ? tidy(w / 2) : tidy(w)
+  const label = dumbbellLabelFor(S, perBell)
+  if (label) return { bells, perBell, text: label }
+  if (Array.isArray(plateInv) && plateInv.length > 0) {
+    let rem = tidy(perBell / 2)
+    const plates: number[] = []
+    const stock = [...plateInv].sort((a, b) => b.w - a.w)
+    for (const { w: pw, n } of stock) {
+      if (!(pw > 0 && n > 0)) continue
+      const maxPerSide = bells === 2 ? Math.floor(n / 2) : n
+      let left = maxPerSide
+      while (left > 0 && rem + 1e-6 >= pw) {
+        plates.push(pw)
+        rem = tidy(rem - pw)
+        left--
+      }
+    }
+    if (Math.abs(rem) < 1e-3 && plates.length > 0) {
+      return { bells, perBell, text: formatPlateCounts(plates, unitOf(S)), autoPlates: true }
+    }
+  }
+  return null
 }
 
 // "I own no dumbbells" (Discord, deamondo): an empty list means any weight, so owning none is a
