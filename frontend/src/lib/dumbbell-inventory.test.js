@@ -2,7 +2,8 @@
 // and the stepper of dumbbell lifts snap to. Without one, everything stays on the increment.
 import { describe, expect, it } from 'vitest'
 import {
-  presetWeights, cleanWeights, dumbbellsOf, ownsDumbbells, withDumbbells, ownedWeightsFor,
+  presetWeights, cleanWeights, dumbbellsOf, singleDumbbellsOf, pairDumbbellsOf,
+  ownsDumbbells, withDumbbells, withSingleDumbbell, ownedWeightsFor,
   ownedUp, ownedDown, ownedFloor, stepOwned, ownedDeload, ownedAround, withDbLoad,
 } from './dumbbells.ts'
 import { nextPrescription, selectDeloadCandidate } from './progression.ts'
@@ -189,5 +190,58 @@ describe('sync', () => {
     const merged = mergeStates(a, b)
     expect(merged.dumbbells.kg).toEqual({ weights: [3, 6], _ts: 10 })
     expect(merged.dumbbells.lb).toEqual({ weights: [10], _ts: 4 })
+  })
+})
+
+describe('single-only (×1) vs pair (×2) dumbbell weights', () => {
+  const GOBLET = '1760' // dumbbell goblet squat
+
+  it('tracks singles separately, preserves them on edits, and prunes removed weights', () => {
+    let S = { unit: 'kg', dumbbells: withDumbbells({ unit: 'kg' }, [1.4, 2.3, 2.5, 3, 5], 1) }
+    S = { ...S, dumbbells: withSingleDumbbell(S, 2.3, true, 2) }
+    S = { ...S, dumbbells: withSingleDumbbell(S, 3, true, 3) }
+    S = { ...S, dumbbells: withSingleDumbbell(S, 5, true, 4) }
+    expect(singleDumbbellsOf(S)).toEqual([2.3, 3, 5])
+    expect(pairDumbbellsOf(S)).toEqual([1.4, 2.5])
+
+    // Adding a new weight keeps existing singles intact
+    S = { ...S, dumbbells: withDumbbells(S, [1.4, 2.3, 2.5, 3, 5, 7.5], 5) }
+    expect(singleDumbbellsOf(S)).toEqual([2.3, 3, 5])
+
+    // Removing a single weight prunes it from singles
+    S = { ...S, dumbbells: withDumbbells(S, [1.4, 2.5, 3, 5, 7.5], 6) }
+    expect(singleDumbbellsOf(S)).toEqual([3, 5])
+
+    // Toggling back to pair removes it from singles
+    S = { ...S, dumbbells: withSingleDumbbell(S, 3, false, 7) }
+    expect(singleDumbbellsOf(S)).toEqual([5])
+    expect(pairDumbbellsOf(S)).toEqual([1.4, 2.5, 3, 7.5])
+  })
+
+  it('excludes single-only weights on 2-bell lifts and includes them on 1-bell lifts', () => {
+    const S = {
+      unit: 'kg',
+      dumbbells: { kg: { weights: [1.4, 2.3, 2.5, 3, 5], singles: [2.3, 3, 5], _ts: 1 } },
+    }
+    expect(ownedWeightsFor(S, cfg(BENCH))).toEqual([1.4, 2.5])
+    expect(ownedWeightsFor(S, cfg(CURL))).toEqual([1.4, 2.5])
+    expect(ownedWeightsFor(S, cfg(ROW))).toEqual([1.4, 2.3, 2.5, 3, 5])
+    expect(ownedWeightsFor(S, cfg(CURL, { side: true }))).toEqual([1.4, 2.3, 2.5, 3, 5])
+    expect(ownedWeightsFor(S, cfg(GOBLET))).toEqual([1.4, 2.3, 2.5, 3, 5])
+    // Explicit override via cfg.bells
+    expect(ownedWeightsFor(S, cfg(CURL, { bells: 1 }))).toEqual([1.4, 2.3, 2.5, 3, 5])
+  })
+
+  it('returns null on 2-bell lifts when every owned weight is single-only', () => {
+    const S = { unit: 'kg', dumbbells: { kg: { weights: [3, 5], singles: [3, 5], _ts: 1 } } }
+    expect(ownedWeightsFor(S, cfg(BENCH))).toBeNull()
+    expect(ownedWeightsFor(S, cfg(ROW))).toEqual([3, 5])
+  })
+
+  it('stays backward compatible when singles is absent', () => {
+    const S = { unit: 'kg', dumbbells: { kg: { weights: [2, 4, 6], _ts: 1 } } }
+    expect(singleDumbbellsOf(S)).toEqual([])
+    expect(pairDumbbellsOf(S)).toEqual([2, 4, 6])
+    expect(ownedWeightsFor(S, cfg(BENCH))).toEqual([2, 4, 6])
   })
 })

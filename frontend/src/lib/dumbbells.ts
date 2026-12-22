@@ -87,10 +87,17 @@ export const isOneArm = (cfg: ExerciseCfg | null | undefined): boolean => {
   const n = ex?.n || ''
   return (!!cfg?.side && !LEG_BP.has(ex?.bp)) || ONE_ARM.test(n) || GOBLET.test(n)
 }
+const SUITCASE = /\bsuitcase\b/i
+
 /** Whether this is a goblet lift: one bell held at the chest in both hands. */
 export const isGoblet = (cfg: ExerciseCfg | null | undefined): boolean => GOBLET.test(exOf(cfg?.id)?.n || '')
-/** How many bells are lifted at once: 1 for one-arm work, else 2. */
-export const bellsIn = (cfg: ExerciseCfg | null | undefined): 1 | 2 => (isOneArm(cfg) ? 1 : 2)
+/** How many bells are lifted at once: 1 for one-arm/goblet/suitcase work (or explicit cfg.bells === 1), else 2. */
+export const bellsIn = (cfg: ExerciseCfg | null | undefined): 1 | 2 => {
+  const b = (cfg as { bells?: unknown } | null | undefined)?.bells
+  if (b === 1) return 1
+  if (b === 2) return 2
+  return (isOneArm(cfg) || SUITCASE.test(exOf(cfg?.id)?.n || '')) ? 1 : 2
+}
 
 /**
  * A freestyle entry's target with the meaning it is logged in stamped on it, as buildPlannedEntry
@@ -203,6 +210,17 @@ export const cleanWeights = (list: unknown): number[] => [...new Set((Array.isAr
 
 /** The dumbbells this profile owns for its unit, lightest first; [] when it has not said. */
 export const dumbbellsOf = (S: DbState): number[] => cleanWeights(S?.dumbbells?.[unitOf(S)]?.weights)
+/** The subset of owned weights that can only be assembled on a single dumbbell (×1), lightest first. */
+export const singleDumbbellsOf = (S: DbState): number[] => {
+  const owned = new Set(dumbbellsOf(S))
+  const raw = (S?.dumbbells?.[unitOf(S)] as { weights?: unknown; singles?: unknown } | undefined)?.singles
+  return cleanWeights(raw).filter(w => owned.has(w))
+}
+/** The subset of owned weights available as a matching pair (×2), lightest first. */
+export const pairDumbbellsOf = (S: DbState): number[] => {
+  const singles = new Set(singleDumbbellsOf(S))
+  return dumbbellsOf(S).filter(w => !singles.has(w))
+}
 /** Whether this profile has listed its dumbbells for its unit. */
 export const ownsDumbbells = (S: DbState): boolean => dumbbellsOf(S).length > 0
 
@@ -210,9 +228,33 @@ export const ownsDumbbells = (S: DbState): boolean => dumbbellsOf(S).length > 0
  * S.dumbbells with the profile's unit set to `weights`, stamped. An empty list is "no inventory"
  * again, kept as a stamped entry (like the standard plate set) so it wins a sync too. Kept per
  * unit and never converted: a 20 lb bell is not a 9.07 kg one.
+ * Optional `singles` tracks weights available only as one bell (×1); when omitted, any existing
+ * singles that are still in `weights` are preserved.
  */
-export const withDumbbells = (S: DbState, weights: unknown, now: Millis = Date.now()): Record<string, unknown> =>
-  ({ ...(isMap(S?.dumbbells) ? S.dumbbells : {}), [unitOf(S)]: { weights: cleanWeights(weights), _ts: now } })
+export function withDumbbells(S: DbState, weights: unknown, now: Millis = Date.now(), singles?: unknown): Record<string, unknown> {
+  const unit = unitOf(S)
+  const clean = cleanWeights(weights)
+  const owned = new Set(clean)
+  const rawSingles = singles === undefined
+    ? (S?.dumbbells?.[unit] as { weights?: unknown; singles?: unknown } | undefined)?.singles
+    : singles
+  const cleanSingles = cleanWeights(rawSingles).filter(w => owned.has(w))
+  const entry = { weights: clean, ...(cleanSingles.length ? { singles: cleanSingles } : {}), _ts: now }
+  return { ...(isMap(S?.dumbbells) ? S.dumbbells : {}), [unit]: entry }
+}
+
+/**
+ * S.dumbbells with a single owned weight toggled between single-only (×1) and pair (×2), stamped.
+ */
+export function withSingleDumbbell(S: DbState, weight: unknown, isSingle: boolean, now: Millis = Date.now()): Record<string, unknown> {
+  const w = cleanWeights([weight])[0]
+  const owned = dumbbellsOf(S)
+  if (!w || !owned.includes(w)) return withDumbbells(S, owned, now)
+  const singles = new Set(singleDumbbellsOf(S))
+  if (isSingle) singles.add(w)
+  else singles.delete(w)
+  return withDumbbells(S, owned, now, [...singles])
+}
 
 // "I own no dumbbells" (Discord, deamondo): an empty list means any weight, so owning none is a
 // switch of its own. It sits in the same stamped map under `none` ({ on, _ts }), not under a unit,
@@ -240,9 +282,11 @@ export function ownedWeightsFor(S: DbState, cfg: ExerciseCfg | null | undefined)
   if (stack.length) return stack
   const ex = exOf(cfg?.id)
   if (ex?.eq !== 'dumbbell') return null
-  const ws = dumbbellsOf(S)
+  if (!ownsDumbbells(S)) return null
+  const n = bellsIn(cfg)
+  const ws = n === 2 ? pairDumbbellsOf(S) : dumbbellsOf(S)
   if (!ws.length) return null
-  return dbLoadFor(S, cfg) === 'total' && bellsIn(cfg) === 2 ? ws.map(w => tidy(w * 2)) : ws
+  return dbLoadFor(S, cfg) === 'total' && n === 2 ? ws.map(w => tidy(w * 2)) : ws
 }
 
 /** Which list ownedWeightsFor answers from: 'stack', 'dumbbells', or null for the increment. */

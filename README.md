@@ -24,6 +24,22 @@
 
 [Website](https://opengym.ch) · [Live demo](https://opengym.ch/demo/) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
+> **Fork notice & AI transparency (`FederalSpy/openGym`)**
+>
+> This is a public fork of [`DuarteSantos8/openGym`](https://github.com/DuarteSantos8/openGym) (licensed under **AGPL-3.0-or-later**).
+>
+> **Changes in this fork:**
+> - **Single-only (`×1`) vs. pair (`×2`) dumbbell weights:** In **Settings → Equipment → Dumbbells**, each weight can now be toggled between **pair (`×2`)** and **single-only (`×1`)** (stored backward-compatibly in `dumbbells[unit].singles`). Two-dumbbell exercises automatically exclude `×1` weights, while one-bell exercises (`one-arm`, `per-side`, `goblet`, `suitcase`, or `cfg.bells === 1`) keep access to every owned weight.
+>
+> **AI transparency:** The modifications, Spanish translations, unit tests, and documentation in this fork were developed with AI coding assistance and reviewed/tested before deployment.
+>
+> **Syncing with upstream:**
+> ```bash
+> git remote add upstream https://github.com/DuarteSantos8/openGym.git
+> git fetch upstream && git merge upstream/main
+> docker compose up -d --build
+> ```
+
 <a href="https://buymeacoffee.com/duartesantos"><img src="assets/readme/badge-coffee.svg" alt="Buy me a coffee" height="40"></a>
 <a href="https://ko-fi.com/opengym"><img src="assets/readme/badge-kofi.svg" alt="Support openGym on Ko-fi" height="40"></a>
 

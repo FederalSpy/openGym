@@ -2534,6 +2534,9 @@ export default {
   'Fill in {0} to {1} {2}, every {3}': 'Rellenar de {0} a {1} {2}, cada {3}',
   'Clear the list': 'Vaciar la lista',
   'Any weight. Tap to list the ones you own.': 'Cualquier peso. Toca para apuntar los que tienes.',
+  'Mark {0} as a pair (×2)': 'Marcar {0} como par (×2)',
+  'Mark {0} as single only (×1)': 'Marcar {0} como individual (×1)',
+  'Tap a weight to switch between pair (×2) and single only (×1). Single-only weights are used only on one-bell lifts (one-arm, per-side, goblet, suitcase).': 'Toca un peso para cambiar entre par (×2) e individual (×1). Los pesos individuales solo se usan en ejercicios de una mancuerna (a un brazo, por lado, goblet, maleta).',
   // --- sets to failure (v1.4.0) ---
   'F': 'F',
   'Taken to failure': 'Al fallo',

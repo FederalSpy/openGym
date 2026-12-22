@@ -88,7 +88,7 @@ import { setTagOf, setTagName } from './lib/set-tags.js'
 import { StrengthLevelBlock } from './components/StrengthLevel.jsx'
 import { exerciseHistory } from './lib/exercise-history.js'
 import { relativeSeries } from './lib/relative-strength.js'
-import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, isOneArm, isGoblet, dumbbellsOf, ownsDumbbells, withDumbbells, ownsNoDumbbells, withNoDumbbells, presetWeights, cleanWeights, canHaveStack, stackOf, withStack, stackFromStep, stackCountTo, parseWeightList, ownedWeightsFor, stepOwned } from './lib/dumbbells.ts'
+import { isBellEx, dbLoadOf, dbLoadFor, withDbLoad, entryDbLoad, currentDbLoad, isOneArm, isGoblet, dumbbellsOf, singleDumbbellsOf, ownsDumbbells, withDumbbells, withSingleDumbbell, ownsNoDumbbells, withNoDumbbells, presetWeights, cleanWeights, canHaveStack, stackOf, withStack, stackFromStep, stackCountTo, parseWeightList, ownedWeightsFor, stepOwned } from './lib/dumbbells.ts'
 import { nextStep } from './lib/weight-step.js'
 import { mergeSlotEdit } from './lib/slot-edit.ts'
 import { policyFor, profileRule, defaultIncrement, weightIncrement, POLICIES_FOR, POLICY_NAME, POLICY_DESC, MAX_BW_SETS, MAX_TRIPLE_SETS, DENSITY_FLOOR, dupReps } from './lib/progression.ts'
@@ -1384,8 +1384,10 @@ export const plateInventorySheet = () => ui().openSheet(close => <PlateInventory
 function DumbbellInventorySheet({ close }) {
   const [st, unit, switcher] = useListUnit()
   const list = dumbbellsOf(st)
+  const singles = new Set(singleDumbbellsOf(st))
   const [draft, setDraft] = useState(null)
   const save = ws => update(s => { s.dumbbells = withDumbbells({ unit, dumbbells: s.dumbbells }, ws) })
+  const toggleSingle = w => update(s => { s.dumbbells = withSingleDumbbell({ unit, dumbbells: s.dumbbells }, w, !singles.has(w)) })
   const none = ownsNoDumbbells(st)
   const setNone = on => update(s => { s.dumbbells = withNoDumbbells(s, on) })
   const preset = presetWeights(unit)
@@ -1411,10 +1413,29 @@ function DumbbellInventorySheet({ close }) {
     </div>
     {!none && <>
       {list.length > 0
-        ? <div className="chips" style={{ flexWrap: 'wrap', overflow: 'visible', touchAction: 'auto', marginBottom: 12 }}>
-          {list.map(w => <button key={w} className="chip on nocap" aria-label={t('Remove {0}', fmtPlate(w) + ' ' + unit)}
-            onClick={() => save(list.filter(x => x !== w))}>{fmtPlate(w)} <Icon name="xmark" /></button>)}
-        </div>
+        ? <>
+          <div className="chips" style={{ flexWrap: 'wrap', overflow: 'visible', touchAction: 'auto', marginBottom: 8 }}>
+            {list.map(w => {
+              const single = singles.has(w)
+              return <span key={w} className={single ? 'chip nocap' : 'chip on nocap'} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, paddingRight: 8 }}>
+                <button type="button" onClick={() => toggleSingle(w)}
+                  style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  aria-label={single ? t('Mark {0} as a pair (×2)', fmtPlate(w) + ' ' + unit) : t('Mark {0} as single only (×1)', fmtPlate(w) + ' ' + unit)}>
+                  <span>{fmtPlate(w)}</span>
+                  <span style={{ fontSize: '0.8em', opacity: single ? 1 : 0.78 }}>{single ? '×1' : '×2'}</span>
+                </button>
+                <button type="button" onClick={() => save(list.filter(x => x !== w))}
+                  style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                  aria-label={t('Remove {0}', fmtPlate(w) + ' ' + unit)}>
+                  <Icon name="xmark" />
+                </button>
+              </span>
+            })}
+          </div>
+          <div className="small dim" style={{ marginBottom: 12 }}>
+            {t('Tap a weight to switch between pair (×2) and single only (×1). Single-only weights are used only on one-bell lifts (one-arm, per-side, goblet, suitcase).')}
+          </div>
+        </>
         : <div className="small dim" style={{ marginBottom: 12 }}>{t('No list yet, so dumbbell lifts step by their increment as usual.')}</div>}
       <div className="row" style={{ gap: 8, marginBottom: 12 }}>
         <NumberField className="input" decimal value={draft ?? ''} onChange={v => setDraft(v)}
